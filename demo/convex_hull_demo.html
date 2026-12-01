@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>围栏路点验收 · 门柱凸包</title>
+<style>
+  body { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; margin: 24px; color: #1f2933; }
+  h1 { font-size: 20px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .wrap { display: flex; gap: 32px; flex-wrap: wrap; }
+  .panel { border: 1px solid #cbd2d9; border-radius: 8px; padding: 16px; background: #fff; }
+  svg { display: block; margin-top: 8px; background: #fafbfc; border: 1px solid #e4e7eb; border-radius: 4px; }
+  .meta { font-size: 13px; line-height: 1.7; margin-top: 8px; }
+  .meta code { background: #f0f4f8; padding: 1px 5px; border-radius: 3px; }
+  .legend { display: flex; gap: 18px; font-size: 13px; margin: 10px 0 4px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .solid { background: #d64545; border: 1.5px solid #7b1f1f; }
+  .hollow { background: #fff; border: 1.5px solid #2b6cb0; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .bad { color: #c0392b; font-weight: 600; }
+  text { font-size: 11px; fill: #334155; }
+  .pt-label { font-size: 10px; }
+  .seq { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>两批路点围栏验收</h1>
+<p class="meta">
+  围栏画成闭合直线，属于顶点的点涂<span class="ok">实心（红）</span>，只落在内部的点画
+  <span style="color:#2b6cb0;font-weight:600;">空心（蓝边）</span>。
+  顶点序列由 <code>convexHull()</code> 从给定路点中收出，按逆时针顺序连接。
+</p>
+<div class="legend">
+  <span><i class="solid"></i>围栏顶点（含门柱）</span>
+  <span><i class="hollow"></i>内部点（非顶点）</span>
+</div>
+<div class="wrap">
+  <div class="panel">
+    <h2>第一批 · 带门柱的院子</h2>
+    <div id="svg1"></div>
+    <div class="meta" id="meta1"></div>
+  </div>
+  <div class="panel">
+    <h2>第二批 · 道具落点</h2>
+    <div id="svg2"></div>
+    <div class="meta" id="meta2"></div>
+  </div>
+</div>
+
+<script src="../dist/main.umd.js"></script>
+<script>
+(function () {
+  const F = window.floorSpanLab;
+  const { point, convexHull, classifyConvexHullPoints, Polygon } = F;
+
+  // ---- 两批数据 -------------------------------------------------------------
+  const batches = [
+    {
+      mount: "svg1", meta: "meta1",
+      // (6,1) 也是内部点，一并画成空心，用来确认它不会被收成顶点
+      waypoints: [[0,0],[3,0],[6,0],[7,4],[3,6],[0,4],[2,2],[4,3],[5,1],[6,1]],
+      gatepost: [3, 0],
+      expectedArea: 33
+    },
+    {
+      mount: "svg2", meta: "meta2",
+      waypoints: [[0,3],[1,1],[4,0],[6,2],[5,5],[2,4],[3,3]],
+      gatepost: null,
+      expectedArea: 18.5
+    }
+  ];
+
+  const W = 460, H = 380, MARGIN = 46;
+
+  function render(batch) {
+    const hull = convexHull(batch.waypoints);
+    const classification = classifyConvexHullPoints(batch.waypoints);
+    const polygon = new Polygon(hull.map(p => [p.x, p.y]));
+    const area = polygon.area();
+
+    // 坐标 -> SVG 像素（y 翻转，留边距）
+    const xs = batch.waypoints.map(p => p[0]), ys = batch.waypoints.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const scale = Math.min((W - 2 * MARGIN) / (maxX - minX || 1),
+                           (H - 2 * MARGIN) / (maxY - minY || 1));
+    const sx = x => MARGIN + (x - minX) * scale;
+    const sy = y => H - MARGIN - (y - minY) * scale;
+
+    const hullCoords = hull.map(p => sx(p.x) + "," + sy(p.y)).join(" ");
+    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    svg += `<polygon points="${hullCoords}" fill="rgba(43,108,176,0.08)"
+              stroke="#2b6cb0" stroke-width="2" stroke-linejoin="round" />`;
+
+    // 门柱强调标记（第一批）：底边中点位置加一个小十字
+    if (batch.gatepost) {
+      const gx = sx(batch.gatepost[0]), gy = sy(batch.gatepost[1]);
+      svg += `<g stroke="#7b1f1f" stroke-width="1.5">
+                <line x1="${gx-7}" y1="${gy}" x2="${gx+7}" y2="${gy}"/>
+                <line x1="${gx}" y1="${gy-7}" x2="${gx}" y2="${gy+7}"/>
+              </g>`;
+    }
+
+    // 按输入顺序画点：顶点实心，内部点空心
+    classification.forEach(({ point: pt, kind }) => {
+      const cx = sx(pt.x), cy = sy(pt.y);
+      const fill = kind === "vertex" ? "#d64545" : "#ffffff";
+      const stroke = kind === "vertex" ? "#7b1f1f" : "#2b6cb0";
+      svg += `<circle cx="${cx}" cy="${cy}" r="6" fill="${fill}"
+                stroke="${stroke}" stroke-width="2" />`;
+      svg += `<text class="pt-label" x="${cx + 9}" y="${cy - 7}">(${pt.x},${pt.y})</text>`;
+    });
+    svg += `</svg>`;
+    document.getElementById(batch.mount).innerHTML = svg;
+
+    // ---- 文字验收信息 -------------------------------------------------------
+    const seq = hull.map(p => `(${p.x},${p.y})`).join(" → ");
+    const orientation = [...polygon.faces][0].orientation();
+    const areaOk = Math.abs(area - batch.expectedArea) < 0.001;
+    const interiorPts = classification
+      .filter(c => c.kind === "interior")
+      .map(c => `(${c.point.x},${c.point.y})`).join("，");
+    let gateLine = "";
+    if (batch.gatepost) {
+      const onBoundary = F.ray_shoot(polygon, point(...batch.gatepost)) === F.BOUNDARY;
+      const inSequence = hull.some(p => p.equalTo(point(...batch.gatepost)));
+      gateLine = `<p>门柱 (${batch.gatepost[0]},${batch.gatepost[1]})：
+        在顶点序列里 <b class="${inSequence ? "ok" : "bad"}">${inSequence ? "是" : "否"}</b>，
+        踩在围栏边上 <b class="${onBoundary ? "ok" : "bad"}">${onBoundary ? "是" : "否"}</b></p>`;
+    }
+
+    document.getElementById(batch.meta).innerHTML =
+      `<p class="seq">顶点序列（逆时针）：${seq} → 回到起点</p>
+       <p>内部点（空心）：${interiorPts || "无"}</p>
+       <p>面积：<b>${area}</b>，期望值 ${batch.expectedArea}
+         <b class="${areaOk ? "ok" : "bad"}">${areaOk ? "✓ 一致" : "✗ 偏差超限"}</b></p>
+       <p>顶点走向：<b class="${orientation === F.ORIENTATION.CCW ? "ok" : "bad"}">
+         ${orientation === F.ORIENTATION.CCW ? "逆时针 CCW" : "非 CCW"}</b></p>
+       ${gateLine}`;
+  }
+
+  batches.forEach(render);
+})();
+</script>
+</body>
+</html>

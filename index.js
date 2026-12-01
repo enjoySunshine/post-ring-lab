@@ -23,6 +23,7 @@ export {Edge} from './src/classes/edge';
 export {Face} from './src/classes/face';
 export {Ray, ray} from './src/classes/ray';
 export {ray_shoot} from './src/algorithms/ray_shooting';
+export {convexHull, classifyConvexHullPoints} from './src/algorithms/convex_hull';
 export {Multiline, multiline} from './src/classes/multiline';
 export {Polygon, polygon} from './src/classes/polygon';
 export {Inversion, inversion} from './src/classes/inversion';

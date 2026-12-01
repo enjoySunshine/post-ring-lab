@@ -648,6 +648,9 @@ declare namespace Flatten {
     function matrix(a: number, b: number, c: number, d: number, tx: number, ty: number) : Matrix;
     function isWktString(wkt: string): boolean;
     function parseWKT(wkt: string): Point | Point[] | Multiline | Multiline[] | Polygon | null ;
+
+    function convexHull(points: Point[] | [number, number][]): Point[];
+    function classifyConvexHullPoints(points: Point[] | [number, number][]): { point: Point; kind: "vertex" | "interior" }[];
 }
 
 declare namespace Flatten.ORIENTATION {
